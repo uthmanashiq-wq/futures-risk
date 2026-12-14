@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FuturesRisk • Position planner</title>
+<style>
+*{box-sizing:border-box}body{background:#091118;color:#eef5fa;font:16px/1.5 system-ui;margin:5vh auto;padding:0 5%;max-width:1080px;color-scheme:dark}
+header,p{display:flex;justify-content:space-between;align-items:center;gap:10px}header{border-bottom:1px solid #293641;padding-bottom:20px;font-weight:700}span,strong{color:#60e6c6}small,label,p,footer{color:#abc0ce;font-size:14px}h1{letter-spacing:-1px;margin:32px 0 20px}main,form{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+form,section{background:#111e29;border:1px solid #293c4b;padding:24px;border-radius:18px;min-width:0}input,select,button{width:100%;padding:11px;border:1px solid #354958;background:#09141d;border-radius:8px;font:16px system-ui;margin-top:6px}button{grid-column:span 2;cursor:pointer;color:#60e6c6}button:hover{background:#193742}label{min-width:0}section{background:linear-gradient(145deg,#153739,#101d29 55%)}strong{display:block;font-size:36px;overflow-wrap:anywhere}p{border-top:1px solid #304352;padding-top:12px}b{color:white;text-align:right}progress{width:100%;accent-color:#60e6c6}footer{margin:20px 0}em{color:#ffbc92;font-style:normal} @media(max-width:780px){main{grid-template-columns:1fr}form,section{padding:16px}form{gap:12px}}
+</style>
+<header><div><span>◢</span> FuturesRisk</div><small>NASDAQ-100 · USD</small></header>
+<h1>Position planner</h1>
+<main>
+<form id="plan">
+<label>Contract<select><option value="2">MNQ</option><option value="20">NQ</option></select></label>
+<label>Direction<select><option value="1">Long</option><option value="-1">Short</option></select></label>
+<label>Entry price<input required type="number" min=".25" step=".25" value="26400"></label>
+<label>Stop distance (pts)<input required type="number" min=".25" step=".25" value="10"></label>
+<label>Target distance (pts)<input required type="number" min=".25" step=".25" value="20"></label>
+<label>Risk budget ($)<input required type="number" min="0" step=".01" value="100"></label>
+<label>Current equity ($)<input required type="number" min="0" step=".01" value="25000"></label>
+<label>Loss floor ($)<input required type="number" min="0" step=".01" value="24000"></label>
+<label>Round-trip costs ($ per contract)<input required type="number" min="0" step=".01" value="0"></label>
+<label>Contract limit<br>(whole contracts)<input required type="number" min="0" max="100000" value="5"></label>
+<button type="reset">Reset example</button>
+</form>
+<section aria-live="polite" id="summary"></section></main>
+<footer>Example values only. Enter your current loss threshold manually and update it as it moves. Sizing leaves at least one cent above that floor. Include estimated fees and slippage in costs. Actual losses can exceed estimates. No live prices, margin checks or automatic firm rules.</footer>
+<script>
+const form=document.querySelector('form'), output=document.querySelector('section')
+const usd=cents=>(cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
+function render(){
+ const fields=[...form.querySelectorAll('select,input')]
+ if(fields.some(f=>!f.validity.valid || +f.value>1e8)){
+  output.textContent='Complete all fields. Use quarter points for prices and distances, cents for USD and whole contracts. Values must be at most 100 million, with a 100,000 contract limit.'
+  return
+ }
+ const [point,side,entry,stop,target,budget,equity,floor,cost,limit]=fields.map(f=>Number(f.value))
+ const sl=entry-side*stop,tp=entry+side*target
+ if(Math.min(sl,tp)<=0){output.textContent='Stop and target prices must be positive.';return}
+ const cents=x=>Math.round(x*100)
+ const buffer=cents(equity)-cents(floor)
+ const risk=cents(stop*point)+cents(cost), gain=cents(target*point)-cents(cost)
+ const count=Math.max(0,Math.min(limit,Math.floor(Math.min(cents(budget),buffer-1)/risk)))
+ const row=(name,value)=>'<p>'+name+'<b>'+value+'</b></p>'
+ output.innerHTML='<small>CONTRACTS WITHIN LIMITS</small><strong>'+count+(point===2?' MNQ':' NQ')+'</strong>'+
+ (!count?'<em>Check the risk budget, loss floor and contract limit.</em>':'')+
+ row('Risk per contract',usd(risk))+row('Stop price',sl.toFixed(2))+row('Target price',tp.toFixed(2))+
+ row('Estimated loss at stop',usd(count*risk))+row('Net P&L at target',usd(count*gain))+
+ row('Risk / reward',gain>0?'1 : '+(gain/risk).toFixed(2):'Costs cover or exceed gain')+
+ row('Buffer after stop',usd(buffer-count*risk))+
+ '<progress aria-label="Share of current buffer remaining" max="'+Math.max(1,buffer)+'" value="'+Math.max(0,buffer-count*risk)+'"></progress><small>Current buffer '+usd(buffer)+'</small>'
+}
+form.oninput=render
+form.onreset=()=>setTimeout(render)
+form.onsubmit=e=>e.preventDefault()
+render()
+</script></html>
